@@ -103,12 +103,15 @@ static bool same_peer(const sockaddr_in& a,const sockaddr_in& b) {
 
 int main(int argc,char** argv) {
     try {
-        bool writable=false,virtual_mode=false,telemetry=false; std::string path,bind_ip="0.0.0.0",client,interface,trace_path; unsigned port=48573,packet_delay=0;
+        bool writable=false,virtual_mode=false,telemetry=false; std::string path,bind_ip="0.0.0.0",client,interface,trace_path,config_dump; unsigned port=48573,packet_delay=0;
         for(int i=1;i<argc;i++) {
             std::string a=argv[i];
             if(a=="--help" || a=="-h") {
-                std::cout<<"UDPBD Ubuntu 1.0 — protocolo UDPBD v2\nUso: udpbd-server [--read-write] [--bind IPv4] [--interface INTERFAZ] [--port 48573] [--client IPv4] /dev/partición_o_imagen\nSolo lectura por defecto. --virtual: descriptor de carpeta exFAT. Con --read-write usa escritura temporal (se pierde al parar), sin tocar los originales. --telemetry: monitor JSON. Ctrl+C para detener.\n"; return 0;
-            } else if(a=="--version") { std::cout<<"udpbd-server Ubuntu 1.0 (UDPBD v2)\n"; return 0;
+                std::cout<<"UDPBD Ubuntu 1.0.1 — protocolo UDPBD v2\nUso: udpbd-server [--read-write] [--bind IPv4] [--interface INTERFAZ] [--port 48573] [--client IPv4] /dev/partición_o_imagen\nSolo lectura por defecto. --virtual: descriptor de carpeta exFAT. Con --read-write usa escritura temporal (se pierde al parar), sin tocar los originales. --telemetry: monitor JSON. Ctrl+C para detener.\n"; return 0;
+            } else if(a=="--version") { std::cout<<"udpbd-server Ubuntu 1.1 (UDPBD v2)\n"; return 0;
+            } else if(a=="--opl-config-dump") {
+                if(++i>=argc) fail("Falta ruta de volcado OPL");
+                config_dump=argv[i];
             } else if(a=="--virtual") virtual_mode=true;
             else if(a=="--telemetry") telemetry=true;
             else if(a=="--read-write") writable=true;
@@ -147,6 +150,7 @@ int main(int argc,char** argv) {
         std::unique_ptr<VirtualDisk> virtual_disk;
         uint64_t bytes=0;
         path=fs::canonical(path).string();
+        if(!config_dump.empty() && (!virtual_mode || !writable)) fail("El volcado OPL necesita una sesión virtual escribible");
         if(virtual_mode) {
             virtual_disk=std::make_unique<VirtualDisk>(path,writable);
             bytes=virtual_disk->bytes();
@@ -171,7 +175,8 @@ int main(int argc,char** argv) {
         std::cout.setf(std::ios::unitbuf); std::cerr.setf(std::ios::unitbuf);
         std::cout<<"Origen: "<<path<<"\nModo: "<<(writable?"lectura/escritura":"solo lectura")
                  <<"\nTamaño: "<<bytes/(1024*1024)<<" MiB; sectores: "<<bytes/512<<" x 512\n";
-        if(virtual_disk && writable) std::cout<<"Escritura temporal de sesión (máximo 512 MiB); originales intactos. Se pierde al parar.\n";
+        if(!config_dump.empty()) std::cout<<"Los ajustes de OPL se conservan al detener el servidor.\n";
+        else if(virtual_disk && writable) std::cout<<"Escritura temporal de sesión (máximo 512 MiB); originales intactos. Se pierde al parar.\n";
         if(packet_delay) std::cout<<"Intervalo RDMA: "<<packet_delay<<" us entre paquetes de lectura\n";
         Handle sock; sock.fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0); if(sock.fd<0) syserr("socket");
         int yes=1,bufsize=1024*1024;
@@ -294,6 +299,7 @@ int main(int argc,char** argv) {
                 }
             }
         }
+        if(!config_dump.empty()) virtual_disk->export_changes(config_dump);
         std::cout<<"Servidor detenido. Leídos "<<total_read<<" bytes; escritos "<<total_write<<" bytes.\n";
         return 0;
     } catch(const std::exception& e) { std::cerr<<"Error: "<<e.what()<<"\n"; return 1; }

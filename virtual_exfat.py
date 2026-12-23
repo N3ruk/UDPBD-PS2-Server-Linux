@@ -69,7 +69,7 @@ def signature(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def scan(folder, cancelled):
+def scan(folder, cancelled, excluded=()):
     root = Path(folder).expanduser().resolve(strict=True)
     if not root.is_dir():
         raise ValueError('Selecciona una carpeta existente.')
@@ -94,6 +94,8 @@ def scan(folder, cancelled):
                 entries = sorted(it, key=lambda e: e.name)
             names = set()
             for entry in entries:
+                if Path(entry.path) in excluded:
+                    continue
                 child = visit(Path(entry.path), depth + 1)
                 key = tuple(upper_unit(u) for u in child.units)
                 if key in names:
@@ -137,11 +139,11 @@ def entry(node, writable=False):
     return data
 
 
-def build(folder, destination, cancelled=None, progress=None, *, wrap=False, opl=False, writable=False, partition=PARTITION, free_bytes=None):
+def build(folder, destination, cancelled=None, progress=None, *, wrap=False, opl=False, writable=False, partition=PARTITION, free_bytes=None, prepare=None, excluded=()):
     cancelled = cancelled or threading.Event()
     progress = progress or (lambda _: None)
     progress('Leyendo la estructura de la carpeta…')
-    root, nodes = scan(folder, cancelled)
+    root, nodes = scan(folder, cancelled, excluded)
     if wrap:
         root.name = root.name.upper()
         root = Node(root.path, '', True, root.info, [root])
@@ -164,6 +166,8 @@ def build(folder, destination, cancelled=None, progress=None, *, wrap=False, opl
                 names.add(key)
                 root.children.remove(node)
                 dvd.children.append(node)
+    if prepare:
+        prepare(root, nodes)
     if len(nodes) > MAX_NODES:
         raise ValueError('Demasiadas entradas para la unidad virtual.')
     files = [n for n in nodes if not n.directory]
@@ -293,8 +297,8 @@ def build(folder, destination, cancelled=None, progress=None, *, wrap=False, opl
             'folder': str(root.path), 'root_cluster': root.cluster, 'heap_sector': partition + heap_sector}
 
 
-def build_opl(folder, destination, cancelled=None, progress=None, *, writable=False, partition=PARTITION, free_bytes=None):
+def build_opl(folder, destination, cancelled=None, progress=None, *, writable=False, partition=PARTITION, free_bytes=None, prepare=None, excluded=()):
     """OPL expects ISO images under DVD/ or CD/, not directly at volume root."""
     return build(folder, destination, cancelled, progress,
                  wrap=Path(folder).name.upper() in ('DVD', 'CD'), opl=True, writable=writable,
-                 partition=partition, free_bytes=free_bytes)
+                 partition=partition, free_bytes=free_bytes, prepare=prepare, excluded=excluded)

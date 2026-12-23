@@ -13,18 +13,19 @@ This project provides an easy-to-use Linux UDPBD server without a Windows execut
 - Start/stop controls, live status and traffic monitoring.
 - Shares standalone ISOs, DVD/CD folders or an OPL library root.
 - Does not copy games or modify original files.
-- Presents a virtual exFAT drive with temporary client writes.
+- Presents a virtual exFAT drive with automatic per-library OPL settings.
 - Shows the server IP to use on your PS2.
 - No administrator privileges required to run.
 
 ## Download
 
 Get packages from the [latest release](https://github.com/N3ruk/UDPBD-PS2-Server-Linux/releases/latest).
+ See [Changelog](CHANGELOG.md).
 
 | Package | Purpose |
 | --- | --- |
-| `UDPBD-PS2-Server-1.0.0-x86_64.AppImage` | Portable; includes Python, Tk and the server |
-| `udpbd-ps2-server_1.0.0_amd64.deb` | Ubuntu installation with an application-menu entry |
+| `UDPBD-PS2-Server-1.0.1-x86_64.AppImage` | Portable; includes Python, Tk and the server |
+| `udpbd-ps2-server_1.0.1_amd64.deb` | Ubuntu installation with an application-menu entry |
 
 Both packages target **x86_64/amd64**, not ARM or 32-bit Linux. No games are included.
 
@@ -33,14 +34,14 @@ Both packages target **x86_64/amd64**, not ARM or 32-bit Linux. No games are inc
 Allow execution in the file's Properties or run:
 
 ```sh
-chmod +x UDPBD-PS2-Server-1.0.0-x86_64.AppImage
-./UDPBD-PS2-Server-1.0.0-x86_64.AppImage
+chmod +x UDPBD-PS2-Server-1.0.1-x86_64.AppImage
+./UDPBD-PS2-Server-1.0.1-x86_64.AppImage
 ```
 
 Includes Python, Tcl/Tk, fonts, GUI and backend. Requires **glibc 2.31+** and X11, or Wayland with XWayland. If FUSE is unavailable, use:
 
 ```sh
-./UDPBD-PS2-Server-1.0.0-x86_64.AppImage --appimage-extract-and-run
+./UDPBD-PS2-Server-1.0.1-x86_64.AppImage --appimage-extract-and-run
 ```
 
 No services or system files are installed.
@@ -48,7 +49,7 @@ No services or system files are installed.
 ### Ubuntu DEB
 
 ```sh
-sudo apt install ./udpbd-ps2-server_1.0.0_amd64.deb
+sudo apt install ./udpbd-ps2-server_1.0.1_amd64.deb
 ```
 
 APT resolves Python 3, Tk and font dependencies. Open **UDPBD PS2 Server** from the menu. Targets Ubuntu 22.04+ amd64. GitHub CI verifies DEB installation, testing and removal on Ubuntu 22.04; the GUI/AppImage were also checked on Ubuntu 26.04.1. Do not substitute `dpkg -i` for APT when dependencies are missing.
@@ -64,9 +65,9 @@ APT resolves Python 3, Tk and font dependencies. Open **UDPBD PS2 Server** from 
 
 You may select DVD, CD, a directory of ISOs or the OPL root. Keep shared files unchanged while running. No dedicated partition, formatting or manual mounting is required.
 
-### Temporary writes
+### OPL settings and game saves
 
-The client can write to the virtual drive while the server is active, but changes are **discarded when it stops or closes**. Original ISOs remain unchanged. **Do not use this mode for VMC saves that must survive between sessions**: use a physical memory card or other persistent storage. There is no permanent library import/copy mode.
+Save your changes in OPL, then stop UDPBD normally. Per-game settings and OPL configuration files written to the shared drive are kept automatically, separately for each library. Files on a physical memory card are managed by OPL. Use a physical memory card for game saves; virtual cards are not supported. Other writes to the shared drive are temporary.
 
 ## Troubleshooting
 
@@ -85,7 +86,7 @@ The optional GUI/UDP self-test uses synthetic files and loopback, not your PS2. 
 ```sh
 udpbd-ps2-server --self-test
 # Or:
-./UDPBD-PS2-Server-1.0.0-x86_64.AppImage --self-test
+./UDPBD-PS2-Server-1.0.1-x86_64.AppImage --self-test
 ```
 
 Remove the Ubuntu package with:

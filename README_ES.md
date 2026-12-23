@@ -18,18 +18,19 @@ de red y pulsas **Iniciar servidor**.
 - Interfaz gráfica con inicio/parada, estado y tráfico en directo.
 - Comparte ISO sueltas, carpetas `DVD`/`CD` o una biblioteca con estructura OPL.
 - No copia los juegos ni modifica los archivos originales del ordenador.
-- Crea una unidad exFAT virtual y admite las escrituras temporales del cliente.
+- Crea una unidad exFAT virtual y conserva automáticamente los ajustes de OPL por biblioteca.
 - Muestra la IP que debes usar en tu PS2.
 - No necesita permisos de administrador para funcionar.
 
 ## Descargar
 
 **[Descargas de la última versión](https://github.com/N3ruk/UDPBD-PS2-Server-Linux/releases/latest)**
+ Consulta el [historial de cambios](CHANGELOG.md).
 
 | Paquete | Uso |
 | --- | --- |
-| `UDPBD-PS2-Server-1.0.0-x86_64.AppImage` | Ejecutar sin instalar Python, Tk ni el servidor. |
-| `udpbd-ps2-server_1.0.0_amd64.deb` | Instalación integrada en Ubuntu y en su menú de aplicaciones. |
+| `UDPBD-PS2-Server-1.0.1-x86_64.AppImage` | Ejecutar sin instalar Python, Tk ni el servidor. |
+| `udpbd-ps2-server_1.0.1_amd64.deb` | Instalación integrada en Ubuntu y en su menú de aplicaciones. |
 
 Ambos paquetes son **x86_64/amd64**, no ARM ni 32 bits. No se incluyen juegos.
 
@@ -39,8 +40,8 @@ En Propiedades del archivo, permite ejecutarlo como programa y ábrelo.
 También puedes ejecutarlo así:
 
 ```bash
-chmod +x UDPBD-PS2-Server-1.0.0-x86_64.AppImage
-./UDPBD-PS2-Server-1.0.0-x86_64.AppImage
+chmod +x UDPBD-PS2-Server-1.0.1-x86_64.AppImage
+./UDPBD-PS2-Server-1.0.1-x86_64.AppImage
 ```
 
 Incluye Python, Tcl/Tk, fuentes, interfaz y backend. Requiere Linux con glibc
@@ -48,7 +49,7 @@ Incluye Python, Tcl/Tk, fuentes, interfaz y backend. Requiere Linux con glibc
 Si tu distribución no tiene FUSE disponible, no necesitas instalarlo:
 
 ```bash
-./UDPBD-PS2-Server-1.0.0-x86_64.AppImage --appimage-extract-and-run
+./UDPBD-PS2-Server-1.0.1-x86_64.AppImage --appimage-extract-and-run
 ```
 
 No registra servicios ni instala archivos en el sistema.
@@ -58,7 +59,7 @@ No registra servicios ni instala archivos en el sistema.
 Desde la carpeta donde lo descargaste:
 
 ```bash
-sudo apt install ./udpbd-ps2-server_1.0.0_amd64.deb
+sudo apt install ./udpbd-ps2-server_1.0.1_amd64.deb
 ```
 
 `apt` instala automáticamente Python 3, Tk y las fuentes necesarias si faltan.
@@ -81,13 +82,9 @@ Puedes seleccionar directamente `DVD`, `CD`, una carpeta con ISO sueltas o la
 raíz de tu biblioteca OPL. Mantén los archivos sin cambios mientras compartes.
 No hace falta formatear, montar ni dedicar una partición al servidor.
 
-### Qué significa escritura temporal
+### Ajustes de OPL y partidas
 
-El cliente puede escribir en la unidad virtual mientras el servidor está activo,
-pero esos cambios **se descartan al parar o cerrar**. Las ISO originales permanecen
-intactas. **No uses este modo para guardar partidas VMC que quieras conservar
-entre sesiones**: guarda en una Memory Card física u otro almacenamiento persistente.
-No hay modo de importación ni copia permanente de la biblioteca.
+Guarda los cambios en OPL y detén UDPBD de forma normal. Los ajustes por juego y los archivos de configuración de OPL escritos en la unidad compartida se conservan automáticamente y por separado para cada biblioteca. Los archivos de la tarjeta física los gestiona OPL. Usa una tarjeta física para las partidas: no se admiten las tarjetas virtuales. Las demás escrituras en la unidad compartida son temporales.
 
 ## Si no aparece la lista de juegos
 
@@ -108,7 +105,7 @@ ficticios y loopback. Requiere una sesión gráfica; no contacta con la PS2:
 ```bash
 udpbd-ps2-server --self-test
 # O con AppImage:
-./UDPBD-PS2-Server-1.0.0-x86_64.AppImage --self-test
+./UDPBD-PS2-Server-1.0.1-x86_64.AppImage --self-test
 ```
 
 Para retirar la instalación Ubuntu:

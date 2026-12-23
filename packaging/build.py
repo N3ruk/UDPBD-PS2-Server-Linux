@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Construye DEB y AppImage con herramientas verificadas, sin sudo."""
+import argparse
 import hashlib
 import json
 import os
@@ -43,7 +44,7 @@ def extract(archive, target):
 def payload(target):
     target.mkdir(parents=True)
     for name in ('main.py', 'lanzador.py', 'lanzador_unidades.py', 'network.py',
-                 'virtual_exfat.py', 'ps2_theme.py', 'self_test.py', 'udpbd-server'):
+                 'virtual_exfat.py', 'opl_session.py', 'opl_replay.py', 'ps2_theme.py', 'self_test.py', 'udpbd-server'):
         shutil.copy2(ROOT / name, target / name)
     shutil.copytree(ROOT / 'assets', target / 'assets')
 
@@ -63,16 +64,19 @@ def common(stage):
     shutil.copytree(ROOT / 'licenses', doc / 'licenses')
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--deb-only', action='store_true')
+    args = parser.parse_args()
     if platform.machine() not in ('x86_64', 'AMD64'):
         raise SystemExit('Esta construcción genera paquetes x86_64/amd64.')
     for folder in (CACHE, BUILD, DIST):
         folder.mkdir(exist_ok=True)
     specs = json.loads((ROOT / 'packaging/toolchain-lock.json').read_text())
-    tools = {name: fetch(spec) for name, spec in specs.items()}
+    tools = {name: fetch(spec) for name, spec in specs.items() if not args.deb_only or name == 'zig'}
     zig_dir = CACHE / 'zig-linux-x86_64-0.13.0'
     if not zig_dir.exists():
         extract(tools['zig'], CACHE)
-    if not (CACHE / 'python').exists():
+    if not args.deb_only and not (CACHE / 'python').exists():
         extract(tools['python'], CACHE)
     zig = zig_dir / 'zig'
     run([zig, 'c++', '-target', 'x86_64-linux-musl', '-O2', '-std=c++17',
@@ -82,7 +86,7 @@ if __name__ == '__main__':
     run(['strip', ROOT / 'udpbd-server'])
     deb = BUILD / 'deb'
     appdir = BUILD / 'UDPBD-PS2-Server.AppDir'
-    for stage in (deb, appdir):
+    for stage in ((deb,) if args.deb_only else (deb, appdir)):
         if stage.exists():
             shutil.rmtree(stage)
         common(stage)
@@ -101,9 +105,12 @@ if __name__ == '__main__':
         'Homepage: https://github.com/N3ruk/UDPBD-PS2-Server-Linux\n'
         'Description: Servidor UDPBD v2 para PS2 con interfaz grafica Linux\n'
         ' Comparte carpetas de juegos sin copiar ni modificar las ISO originales.\n'
-        ' Incluye unidad exFAT virtual, escritura temporal y monitor de trafico.\n')
+        ' Incluye unidad exFAT virtual, ajustes OPL persistentes y monitor de trafico.\n')
     deb_file = DIST / f'{APP}_{VERSION}_amd64.deb'
     run(['dpkg-deb', '--root-owner-group', '--build', deb, deb_file])
+    if args.deb_only:
+        print(deb_file)
+        raise SystemExit(0)
     shutil.copytree(CACHE / 'python', appdir / 'usr/python',
                     ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
     # No pip ni SDK: la aplicación no necesita instalar paquetes de Python.

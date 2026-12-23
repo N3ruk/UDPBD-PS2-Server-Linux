@@ -17,13 +17,16 @@ jobs:
       - name: Protocol and virtual disk tests
         run: make test
       - name: Packaged AppImage GUI and UDP test without FUSE
-        run: xvfb-run -a dist/UDPBD-PS2-Server-1.0.0-x86_64.AppImage --appimage-extract-and-run --self-test
+        run: xvfb-run -a dist/UDPBD-PS2-Server-1.0.1-x86_64.AppImage --appimage-extract-and-run --self-test
       - name: DEB installation, test and removal
         run: |
-          sudo apt-get install -y ./dist/udpbd-ps2-server_1.0.0_amd64.deb
+          sudo apt-get install -y ./dist/udpbd-ps2-server_1.0.1_amd64.deb
           xvfb-run -a udpbd-ps2-server --self-test
           sudo apt-get purge -y udpbd-ps2-server
       - uses: actions/upload-artifact@v4
         with:
           name: UDPBD-PS2-Server-Linux-x86_64
-          path: dist/*
+          path: |
+            dist/UDPBD-PS2-Server-1.0.1-x86_64.AppImage
+            dist/udpbd-ps2-server_1.0.1_amd64.deb
+            dist/SHA256SUMS

@@ -149,6 +149,37 @@ public:
         for(uint64_t sector=offset/512;sector<(offset+size)/512;++sector) changed.insert(sector);
         return 0;
     }
+    // Export only at normal shutdown. The UDP write/ack path is unchanged.
+    void export_changes(const std::string& path) {
+        const auto temporary=path+".partial";
+        Handle out;
+        out.fd=open(temporary.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+        if(out.fd<0) syserr("Crear volcado de ajustes");
+        std::vector<uint64_t> sectors(changed.begin(),changed.end());
+        std::sort(sectors.begin(),sectors.end());
+        std::vector<uint8_t> record(16+512*512);
+        uint64_t tail=0;
+        for(size_t i=0;i<sectors.size();) {
+            size_t j=i+1;
+            while(j<sectors.size() && j-i<512 && sectors[j]==sectors[j-1]+1) ++j;
+            auto size=(j-i)*512;
+            put32(record.data(),0x31474643);
+            put32(record.data()+4,uint32_t(sectors[i]));
+            put32(record.data()+8,uint32_t(size));
+            if(!exact_io(fileno(overlay),record.data()+12,size,sectors[i]*512,false))
+                syserr("Leer capa temporal");
+            uint32_t a=1,b=0;
+            for(size_t k=0;k<12+size;++k) { a=(a+record[k])%65521; b=(b+a)%65521; }
+            put32(record.data()+12+size,(b<<16)|a);
+            if(!exact_io(out.fd,record.data(),16+size,tail,true))
+                syserr("Escribir volcado de ajustes");
+            tail+=16+size;
+            i=j;
+        }
+        if(fdatasync(out.fd)<0 || rename(temporary.c_str(),path.c_str())<0)
+            syserr("Publicar volcado de ajustes");
+    }
+
 };
 
 class Traffic {

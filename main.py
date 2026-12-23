@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 if __name__ == '__main__':
     if sys.argv[1:] == ['--version']:
         print(f'UDPBD PS2 Server {VERSION}')

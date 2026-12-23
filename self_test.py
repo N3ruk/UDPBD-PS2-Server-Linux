@@ -16,7 +16,7 @@ def run():
             time.sleep(.01)
         assert condition(), 'Timeout esperando al servidor'
     popen = module.subprocess.Popen
-    with tempfile.TemporaryDirectory(prefix='udpbd-package-test-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='udpbd-package-test-') as tmp, patch.object(module.opl, 'STORE', Path(tmp)/'private'/'opl-config'):
         base = Path(tmp)
         games = base / 'DVD'
         games.mkdir()
@@ -63,7 +63,7 @@ def run():
                 client.sendto(hdr(2, 2) + struct.pack('<IH', last, 1), address)
                 assert client.recv(2048)[6:] == b'W' * 512
             spin(root, lambda: len(app.traffic.get_children()) >= 8)
-            session = Path(app.session.name)
+            session = app.session.descriptor.parent
             app.start_button.invoke()
             spin(root, lambda: app.state == 'stopped')
             assert not session.exists() and iso.read_bytes() == original

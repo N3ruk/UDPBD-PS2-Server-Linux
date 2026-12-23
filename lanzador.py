@@ -7,7 +7,7 @@ from pathlib import Path
 import queue
 import socket
 import subprocess
-import tempfile
+import opl_session as opl
 import threading
 import time
 import tkinter as tk
@@ -67,7 +67,7 @@ class Launcher:
         self.source_entry.pack(side='left', fill='x', expand=True)
         self.choose_button = ttk.Button(source_row, text='Seleccionar carpeta…', command=self.choose_folder)
         self.choose_button.pack(side='left', padx=(10, 0))
-        wrapped_label(source_frame, text='Raíz OPL, DVD/CD o ISO sueltas. Sin copiar juegos; escritura temporal y originales intactos.',
+        wrapped_label(source_frame, text='Raíz OPL, DVD/CD o ISO sueltas. Los ajustes de OPL se conservan automáticamente.',
                       style='CardHint.TLabel').pack(anchor='w', fill='x', pady=(12, 0))
         ttk.Label(network, text='02  /  RED  ·  UDP 48573', style='Section.TLabel').pack(anchor='w', pady=(0, 10))
         network_row = ttk.Frame(network, style='Inner.TFrame')
@@ -131,7 +131,13 @@ class Launcher:
                            font=('DejaVu Sans Mono', 10), padx=14, pady=12)
         self.log.pack(fill='both', expand=True)
         self.refresh_ips()
+        self.autosave = None
         self.load_settings()
+        self.select_library("initial")
+        self.root.after_cancel(self.autosave)
+        self.autosave = None
+        self.source.trace_add('write', self.select_library)
+        self.bind_ip.trace_add('write', self.changed)
         root.protocol('WM_DELETE_WINDOW', self.close)
         root.after(75, self.poll)
 
@@ -160,20 +166,48 @@ class Launcher:
 
     def load_settings(self):
         try:
-            data = json.loads(SETTINGS.read_text())
+            data = opl.read_preferences(SETTINGS)
             self.source.set(data.get('folder', ''))
-            if data.get('interface') in [label for label, _ in self.ips]:
-                self.bind_ip.set(data['interface'])
-        except (OSError, ValueError):
-            pass
+            interface = data.get('interface','').rsplit(' — ',1)[-1]
+            for label,_ in self.ips:
+                if label.rsplit(' — ',1)[-1] == interface:
+                    self.bind_ip.set(label)
+                    break
+        except (OSError, ValueError) as exc:
+            self.append(f'Preferencias no disponibles: {exc}\n')
+
+    def select_library(self, *args):
+        self.current_id = None
+        folder = self.source.get().strip()
+        if folder:
+            try:
+                self.current_id = opl.library_id(folder)
+            except (OSError, ValueError):
+                pass
+        self.changed(*args)
+
+    def changed(self, *args):
+        if self.autosave:
+            self.root.after_cancel(self.autosave)
+        self.autosave = self.root.after(500, self.save_settings) if args else None
+        if not args:
+            self.save_settings()
 
     def save_settings(self):
+        if self.autosave:
+            self.root.after_cancel(self.autosave)
+            self.autosave = None
+        if not self.current_id or not self.selected_ip():
+            return False
         try:
-            SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-            SETTINGS.write_text(json.dumps({'folder': self.source.get(),
-                                            'interface': self.bind_ip.get(), 'persistent': False}, ensure_ascii=False, indent=2) + '\n')
-        except OSError as exc:
+            folder = self.source.get().strip()
+            if opl.library_id(folder) != self.current_id:
+                raise ValueError('La carpeta ha cambiado. Selecciónala de nuevo.')
+            opl.preferences(SETTINGS,folder,self.bind_ip.get())
+            return True
+        except (OSError,ValueError) as exc:
             self.append(f'No se guardaron las preferencias: {exc}\n')
+            return False
 
     def set_state(self, state):
         self.state = state
@@ -209,20 +243,16 @@ class Launcher:
         self.rx.set('↓ RECIBIDOS   0 paquetes · 0 B')
         self.tx.set('↑ ENVIADOS   0 paquetes · 0 B')
         self.monitor_note.set('Contadores completos · historial de los últimos 600 paquetes mostrados')
-        self.save_settings()
+        if not self.save_settings():
+            self.finish(1)
+            return
 
         def prepare():
             session = None
             try:
-                session = tempfile.TemporaryDirectory(prefix='udpbd-session-')
-                resolved = Path(folder).resolve()
-                if Path(session.name).is_relative_to(resolved):
-                    raise ValueError('Elige una carpeta de juegos más concreta, no la carpeta que contiene los temporales de la app.')
-                descriptor = Path(session.name) / 'unidad.udpv'
-                # If DVD/CD itself is selected, synthesize the parent directory in exFAT.
                 progress = lambda text: self.events.put(('progress', text))
-                from virtual_exfat import build_opl
-                info = build_opl(folder, descriptor, self.cancelled, progress, writable=True)
+                session = opl.Session(folder, self.cancelled, progress)
+                descriptor, info = session.descriptor, session.info
                 self.events.put(('prepared', (session, descriptor, info, bind)))
             except Exception as exc:
                 if session:
@@ -236,11 +266,8 @@ class Launcher:
         if self.cancelled.is_set():
             self.finish(0)
             return
-        command = [str(BASE / 'udpbd-server'), '--read-write', '--telemetry', '--bind', '0.0.0.0']
-        command.append('--virtual')
         STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.trace_path = STATE / f'solicitudes-{time.time_ns()}.jsonl'
-        command += ['--trace', str(self.trace_path), '--packet-delay-us', '500']
         interface = self.bind_ip.get().rsplit(' — ', 1)[-1]
         try:
             socket.if_nametoindex(interface)
@@ -248,10 +275,9 @@ class Launcher:
             self.append(f'Interfaz no disponible: {interface}: {exc}\n')
             self.finish(1)
             return
-        command += ['--interface', interface]
-        command += ['--', str(descriptor)]
+        command = session.command(BASE/'udpbd-server', interface, self.trace_path)
         try:
-            self.proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            self.proc = subprocess.Popen(command, pass_fds=session.fds(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          text=True, encoding='utf-8', errors='replace', bufsize=1)
         except OSError as exc:
             self.append(f'Error al iniciar: {exc}\n')
@@ -260,8 +286,9 @@ class Launcher:
         self.set_state('starting')
         self.status.set('Iniciando servidor…')
         self.ip_hint.set(f'IP para la PS2: {bind} · UDP 48573 · solo interfaz {interface}')
-        self.summary.set(f"{info['files']} archivos · {size_text(info['bytes'])} · escritura temporal; se pierde al parar · sin copiar juegos")
-        self.append(f"\nCarpeta: {info['folder']}\nUnidad virtual exFAT · lectura/escritura temporal · {info['files']} archivos\n")
+        mode = 'ajustes OPL persistentes · resto temporal'
+        self.summary.set(f"{info['files']} archivos · {size_text(info['bytes'])} · {mode} · sin copiar juegos")
+        self.append(f"\nCarpeta: {info['folder']}\nUnidad virtual exFAT · {mode} · {info['files']} archivos\n")
         self.append(f'Registro completo de solicitudes: {self.trace_path}\n')
         if not info['files']:
             self.append('La carpeta está vacía; no aparecerán juegos en OPL.\n')
@@ -313,11 +340,17 @@ class Launcher:
     def finish(self, code):
         self.proc = None
         if self.session:
-            self.session.cleanup()
+            try:
+                count = self.session.cleanup()
+                if count:
+                    self.append(f'Ajustes de OPL guardados: {count} archivo(s).\n')
+            except Exception as exc:
+                code = 1
+                self.append(f'No se completó el guardado de ajustes OPL: {exc}\n')
             self.session = None
         self.set_state('stopped')
         self.status.set('Detenido' if code == 0 else 'Error · consulta el registro')
-        self.append(f'Proceso finalizado (código {code}). Servidor detenido; escrituras temporales descartadas.\n')
+        self.append(f'Proceso finalizado (código {code}). Servidor detenido.\n')
         if self.closing:
             self.root.destroy()
 
